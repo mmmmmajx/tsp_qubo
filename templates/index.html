@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>量子TSP求解器 - 旅行商问题量子计算解决方案</title>
+    <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+</head>
+<body>
+    <div class="container">
+        <!-- 头部 -->
+        <div class="header">
+            <div class="header-content">
+                <h1><i class="fas fa-atom"></i> 量子TSP求解器</h1>
+                <p>基于量子计算技术的旅行商问题解决方案</p>
+            </div>
+        
+        <div class="main-content">
+            <!-- 控制面板 -->
+            <div class="control-panel">
+                <div class="panel-section">
+                    <h3><i class="fas fa-map-marker-alt"></i> 地图参数</h3>
+                    <form id="map-form">
+                        <div class="form-group">
+                            <label for="num_cities">城市数量:</label>
+                            <input type="number" class="form-control" id="num_cities" name="num_cities" min="3" max="10" value="5">
+                        </div>
+                        
+                        <div class="form-group">
+                            <label for="distance_type">距离类型:</label>
+                            <select class="form-control" id="distance_type" name="distance_type">
+                                <option value="random">随机距离</option>
+                                <option value="euclidean">欧几里得距离</option>
+                            </select>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label for="max_distance">最大距离:</label>
+                            <input type="number" class="form-control" id="max_distance" name="max_distance" min="10" max="100" value="100">
+                        </div>
+                        
+                        <div class="form-group">
+                            <label for="seed">随机种子 (可选):</label>
+                            <input type="number" class="form-control" id="seed" name="seed" placeholder="留空则使用随机种子">
+                        </div>
+                        
+                        <button type="button" class="btn btn-primary btn-block" id="generate-btn">
+                            <i class="fas fa-globe-americas"></i> 生成城市地图
+                        </button>
+                    </form>
+                </div>
+                
+                <div class="panel-section">
+                    <h3><i class="fas fa-cogs"></i> 求解设置</h3>
+                    <div class="form-group">
+                        <label>求解方法:</label>
+                        <div class="method-options">
+                            <div class="method-option">
+                                <input type="radio" id="classical" name="solver_type" value="classical" checked>
+                                <label for="classical"><i class="fas fa-laptop"></i> 经典算法</label>
+                            </div>
+                            <div class="method-option">
+                                <input type="radio" id="kaiwu" name="solver_type" value="kaiwu">
+                                <label for="kaiwu"><i class="fas fa-atom"></i> 量子计算</label>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <button type="button" class="btn btn-success btn-block" id="solve-btn" disabled>
+                        <i class="fas fa-bolt"></i> 开始求解
+                    </button>
+                </div>
+                
+                <div class="panel-section">
+                    <h3><i class="fas fa-sync-alt"></i> 任务管理</h3>
+                    <div class="task-info" id="task-info" style="display: none;">
+                        <p><strong>任务ID:</strong> <span id="task-id"></span></p>
+                        <p><strong>状态:</strong> <span id="task-status" class="status-pending">等待中</span></p>
+                    </div>
+                    
+                    <button type="button" class="btn btn-secondary btn-block" id="refresh-btn" style="display: none;">
+                        <i class="fas fa-redo"></i> 刷新任务状态
+                    </button>
+                </div>
+                
+                <div class="panel-section">
+                    <h3><i class="fas fa-info-circle"></i> TSP问题</h3>
+                    <div class="info-content">
+                        <p>旅行商问题(Traveling Salesman Problem)是一个经典的组合优化问题：</p>
+                        <ul>
+                            <li>给定一系列城市和每对城市之间的距离</li>
+                            <li>求解访问每一座城市一次并回到起始城市的最短路径</li>
+                        </ul>
+                        <p><strong>量子计算优势:</strong> 利用量子叠加和纠缠特性，可在大规模问题上实现指数级加速。</p>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 主要内容区域 -->
+            <div class="main-panel">
+                <!-- 加载状态 -->
+                <div class="loading-section" id="loading" style="display: none;">
+                    <div class="spinner"></div>
+                    <h3>正在计算中...</h3>
+                    <p>这可能需要一些时间，请耐心等待</p>
+                </div>
+                
+                <!-- 城市地图展示 -->
+                <div class="section" id="map-section" style="display: none;">
+                    <h2><i class="fas fa-project-diagram"></i> 城市连接图</h2>
+                    <div class="map-container">
+                        <img id="map-image" src="" alt="城市连接图" class="img-fluid">
+                    </div>
+                    
+                    <div class="map-details">
+                        <div class="detail-card">
+                            <h4><i class="fas fa-info-circle"></i> 基本信息</h4>
+                            <p><strong>城市数量:</strong> <span id="city-count"></span></p>
+                            <p><strong>距离类型:</strong> <span id="distance-type-display"></span></p>
+                            <p><strong>使用种子:</strong> <span id="seed-display"></span></p>
+                        </div>
+                        
+                        <div class="detail-card">
+                            <h4><i class="fas fa-map-marked-alt"></i> 城市坐标</h4>
+                            <pre id="coordinates"></pre>
+                        </div>
+                        
+                        <div class="detail-card">
+                            <h4><i class="fas fa-table"></i> 距离矩阵</h4>
+                            <div class="table-responsive">
+                                <table class="table table-bordered" id="distance-matrix"></table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 求解结果展示 -->
+                <div class="section" id="solution-section" style="display: none;">
+                    <h2><i class="fas fa-route"></i> 最优路径结果</h2>
+                    
+                    <div class="solution-header">
+                        <div class="method-badge" id="method-badge">
+                            <i class="fas fa-laptop"></i> 经典算法
+                        </div>
+                        <div class="distance-badge">
+                            <i class="fas fa-ruler"></i> 总距离: <span id="total-distance"></span>
+                        </div>
+                    </div>
+                    
+                    <div class="path-display">
+                        <h4><i class="fas fa-directions"></i> 最优路径</h4>
+                        <div class="path-sequence" id="path-sequence"></div>
+                    </div>
+                    
+                    <div class="solution-map-container">
+                        <h4><i class="fas fa-map"></i> 路径可视化</h4>
+                        <img id="solution-map-image" src="" alt="最优路径图" class="img-fluid">
+                        <div class="legend">
+                            <span class="legend-item"><i class="fas fa-circle" style="color: #e74c3c;"></i> 城市</span>
+                            <span class="legend-item"><i class="fas fa-circle" style="color: #f1c40f;"></i> 起点</span>
+                            <span class="legend-item"><i class="fas fa-arrow-right" style="color: #27ae60;"></i> 最优路径</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script>
+        // 全局变量
+        let generatedData = null;
+        let currentTaskId = null;
+        
+        $(document).ready(function() {
+            // 生成城市地图
+            $('#generate-btn').on('click', function() {
+                $('#loading').show();
+                $('#map-section').hide();
+                $('#solution-section').hide();
+                $('#generate-btn').prop('disabled', true);
+                
+                var formData = {
+                    num_cities: $('#num_cities').val(),
+                    distance_type: $('#distance_type').val(),
+                    max_distance: $('#max_distance').val(),
+                    seed: $('#seed').val() || null
+                };
+                
+                $.ajax({
+                    url: '/generate_map',
+                    type: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify(formData),
+                    success: function(response) {
+                        $('#loading').hide();
+                        $('#generate-btn').prop('disabled', false);
+                        
+                        if (response.success) {
+                            generatedData = response;
+                            displayMap(response);
+                            $('#solve-btn').prop('disabled', false);
+                        } else {
+                            alert('生成失败: ' + response.error);
+                        }
+                    },
+                    error: function() {
+                        $('#loading').hide();
+                        $('#generate-btn').prop('disabled', false);
+                        alert('请求失败，请重试');
+                    }
+                });
+            });
+            
+            // 开始求解
+            $('#solve-btn').on('click', function() {
+                if (!generatedData) {
+                    alert('请先生成城市地图');
+                    return;
+                }
+                
+                $('#loading').show();
+                $('#solution-section').hide();
+                $('#solve-btn').prop('disabled', true);
+                
+                var formData = {
+                    solver_type: $('input[name="solver_type"]:checked').val(),
+                    map_data: generatedData
+                };
+                
+                $.ajax({
+                    url: '/solve_path',
+                    type: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify(formData),
+                    success: function(response) {
+                        $('#loading').hide();
+                        $('#solve-btn').prop('disabled', false);
+                        
+                        if (response.success) {
+                            if (response.task_pending) {
+                                // 量子计算任务排队中
+                                currentTaskId = response.task_name;
+                                $('#task-id').text(currentTaskId);
+                                $('#task-status').text('排队中').removeClass('status-completed').addClass('status-pending');
+                                $('#task-info').show();
+                                $('#refresh-btn').show();
+                                alert('量子计算任务已提交，任务ID: ' + currentTaskId + '。请稍后刷新查看结果。');
+                            } else if (response.task_completed) {
+                                // 任务已完成
+                                displaySolution(response);
+                            } else {
+                                // 直接显示结果
+                                displaySolution(response);
+                            }
+                        } else {
+                            alert('求解失败: ' + response.error);
+                        }
+                    },
+                    error: function() {
+                        $('#loading').hide();
+                        $('#solve-btn').prop('disabled', false);
+                        alert('请求失败，请重试');
+                    }
+                });
+            });
+            
+            // 刷新任务状态
+            $('#refresh-btn').on('click', function() {
+                if (!currentTaskId) {
+                    alert('没有正在运行的任务');
+                    return;
+                }
+                
+                $('#loading').show();
+                
+                var formData = {
+                    task_name: currentTaskId
+                };
+                
+                $.ajax({
+                    url: '/query_task',
+                    type: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify(formData),
+                    success: function(response) {
+                        $('#loading').hide();
+                        
+                        if (response.success) {
+                            if (response.task_completed) {
+                                // 任务已完成
+                                $('#task-status').text('已完成').removeClass('status-pending').addClass('status-completed');
+                                $('#refresh-btn').hide();
+                                displaySolution(response);
+                            } else {
+                                // 任务仍在排队中
+                                $('#task-status').text('排队中').removeClass('status-completed').addClass('status-pending');
+                                alert('任务仍在排队中，请稍后再次刷新');
+                            }
+                        } else {
+                            alert('查询失败: ' + response.error);
+                        }
+                    },
+                    error: function() {
+                        $('#loading').hide();
+                        alert('请求失败，请重试');
+                    }
+                });
+            });
+            
+            // 显示城市地图
+            function displayMap(response) {
+                // 显示基本信息
+                $('#city-count').text(response.num_cities);
+                $('#distance-type-display').text(response.distance_type === 'random' ? '随机距离' : '欧几里得距离');
+                $('#seed-display').text(response.map_data ? '是' : '否');
+                
+                // 显示坐标
+                if (response.coordinates) {
+                    $('#coordinates').text(JSON.stringify(response.coordinates, null, 2));
+                }
+                
+                // 显示距离矩阵
+                if (response.distances) {
+                    let $table = $('#distance-matrix');
+                    $table.empty();
+                    
+                    // 添加表头
+                    let $thead = $('<thead>');
+                    let $headerRow = $('<tr>');
+                    $headerRow.append($('<th>').text('城市'));
+                    for (let i = 0; i < response.distances.length; i++) {
+                        $headerRow.append($('<th>').text('城市' + i));
+                    }
+                    $thead.append($headerRow);
+                    $table.append($thead);
+                    
+                    // 添加表体
+                    let $tbody = $('<tbody>');
+                    for (let i = 0; i < response.distances.length; i++) {
+                        let $row = $('<tr>');
+                        $row.append($('<td>').text('城市' + i).addClass('fw-bold'));
+                        for (let j = 0; j < response.distances[i].length; j++) {
+                            $row.append($('<td>').text(response.distances[i][j].toFixed(2)));
+                        }
+                        $tbody.append($row);
+                    }
+                    $table.append($tbody);
+                }
+                
+                // 显示地图图像
+                if (response.map_image) {
+                    $('#map-image').attr('src', 'data:image/png;base64,' + response.map_image);
+                }
+                
+                // 显示地图区域
+                $('#map-section').show();
+                
+                // 滚动到地图区域
+                $('html, body').animate({
+                    scrollTop: $("#map-section").offset().top - 100
+                }, 500);
+            }
+            
+            // 显示求解结果
+            function displaySolution(response) {
+                // 显示求解方法
+                let methodText = response.method;
+                let methodIcon = 'fas fa-laptop';
+                if (methodText.includes('Kaiwu') || methodText.includes('量子')) {
+                    methodText = '量子计算';
+                    methodIcon = 'fas fa-atom';
+                } else {
+                    methodText = '经典算法';
+                }
+                $('#method-badge').html(`<i class="${methodIcon}"></i> ${methodText}`);
+                
+                // 显示总距离
+                if (response.total_distance) {
+                    $('#total-distance').text(response.total_distance.toFixed(2));
+                }
+                
+                // 显示路径序列
+                if (response.path) {
+                    let pathHtml = '';
+                    for (let i = 0; i < response.path.length; i++) {
+                        if (i > 0) pathHtml += ' <i class="fas fa-arrow-right"></i> ';
+                        pathHtml += `<span class="city-node">${response.path[i]}</span>`;
+                    }
+                    pathHtml += ' <i class="fas fa-arrow-right"></i> <span class="city-node">${response.path[0]}</span>';
+                    $('#path-sequence').html(pathHtml);
+                }
+                
+                // 显示路径图像
+                if (response.solution_map_image) {
+                    $('#solution-map-image').attr('src', 'data:image/png;base64,' + response.solution_map_image);
+                }
+                
+                // 显示结果区域
+                $('#solution-section').show();
+                
+                // 滚动到结果区域
+                $('html, body').animate({
+                    scrollTop: $("#solution-section").offset().top - 100
+                }, 500);
+            }
+        });
+    </script>
+</body>
+</html>
